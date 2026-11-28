@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Haiti Urban Tactical</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: #eee; font-family: -apple-system, system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; min-height: 100vh; touch-action: none; }
+  h1 { font-size: 18px; margin: 10px 0 4px; }
+  #info { padding: 6px 12px; text-align: center; font-size: 13px; background: #222; border-radius: 8px; margin-bottom: 8px; }
+  canvas { background: #2a2a2a; border: 2px solid #444; max-width: 100%; touch-action: none; }
+  #controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px; }
+  button { padding: 14px 18px; font-size: 15px; background: #333; color: #fff; border: 1px solid #666; border-radius: 10px; min-width: 100px; }
+  button:active { background: #555; }
+  .legend { font-size: 12px; margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Haiti Urban Tactical</h1>
+<div id="info">
+  Tap a unit to select • Tap map to move it<br>
+  <span class="legend">UDMO (tan) • CIMO (olive) • SWAT (black) • Gangs (red)</span>
+</div>
+<canvas id="game" width="900" height="550"></canvas>
+<div id="controls">
+  <button id="coverBtn">Find Cover</button>
+  <button id="deselectBtn">Deselect</button>
+  <button id="spawnBtn">Spawn More</button>
+</div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const UNIT_TYPES = {
+  UDMO: { color: '#c2a878', label: 'UDMO' },
+  CIMO: { color: '#6b8e4e', label: 'CIMO' },
+  SWAT: { color: '#222222', label: 'SWAT' },
+  GANG: { color: '#cc3333', label: 'GANG' }
+};
+
+let units = [
+  {x: 140, y: 340, type: 'UDMO', selected: false},
+  {x: 180, y: 370, type: 'CIMO', selected: false},
+  {x: 720, y: 220, type: 'SWAT', selected: false},
+  {x: 760, y: 260, type: 'GANG', selected: false},
+  {x: 700, y: 300, type: 'GANG', selected: false}
+];
+
+let covers = [
+  {x: 180, y: 140, w: 90, h: 40},
+  {x: 420, y: 180, w: 70, h: 35},
+  {x: 640, y: 120, w: 110, h: 50},
+  {x: 300, y: 380, w: 80, h: 38},
+  {x: 520, y: 420, w: 100, h: 45},
+  {x: 100, y: 240, w: 60, h: 30}
+];
+
+let selected = null;
+
+function resize() {
+  const maxW = Math.min(window.innerWidth - 16, 900);
+  canvas.style.width = maxW + 'px';
+  canvas.style.height = (maxW * 550 / 900) + 'px';
+}
+window.addEventListener('resize', resize);
+resize();
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#3a3a3a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  covers.forEach(c => {
+    ctx.fillStyle = '#555';
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.strokeStyle = '#222';
+    ctx.strokeRect(c.x, c.y, c.w, c.h);
+  });
+  units.forEach(u => {
+    const t = UNIT_TYPES[u.type];
+    ctx.fillStyle = u.selected ? '#ffff00' : t.color;
+    ctx.fillRect(u.x, u.y, 28, 28);
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(u.x, u.y, 28, 28);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(t.label, u.x + 14, u.y + 18);
+  });
+  requestAnimationFrame(draw);
+}
+
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY
+  };
+}
+
+function handlePointer(e) {
+  e.preventDefault();
+  const pos = getCanvasPos(e);
+  let hit = false;
+  units.forEach(u => u.selected = false);
+  selected = null;
+  units.forEach(u => {
+    if (pos.x > u.x && pos.x < u.x + 28 && pos.y > u.y && pos.y < u.y + 28) {
+      u.selected = true;
+      selected = u;
+      hit = true;
+    }
+  });
+  if (!hit && selected) {
+    selected.x = pos.x - 14;
+    selected.y = pos.y - 14;
+  }
+}
+
+canvas.addEventListener('touchstart', handlePointer, {passive: false});
+canvas.addEventListener('mousedown', handlePointer);
+
+document.getElementById('coverBtn').onclick = () => {
+  if (!selected) return;
+  let best = null, bestDist = Infinity;
+  covers.forEach(c => {
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    const d = Math.hypot(selected.x - cx, selected.y - cy);
+    if (d < bestDist && d < 350) {
+      bestDist = d;
+      best = {x: cx - 14, y: cy - 14};
+    }
+  });
+  if (best) {
+    selected.x = best.x;
+    selected.y = best.y;
+  }
+};
+
+document.getElementById('deselectBtn').onclick = () => {
+  units.forEach(u => u.selected = false);
+  selected = null;
+};
+
+document.getElementById('spawnBtn').onclick = () => {
+  const types = ['UDMO', 'CIMO', 'SWAT', 'GANG'];
+  const t = types[Math.floor(Math.random() * types.length)];
+  units.push({
+    x: Math.random() * 700 + 50,
+    y: Math.random() * 400 + 50,
+    type: t,
+    selected: false
+  });
+};
+
+draw();
+</script>
+</body>
+</html>
