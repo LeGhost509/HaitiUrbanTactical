@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Haiti Urban Tactical - 3D</title>
+<style>
+  body { margin: 0; background: #111; overflow: hidden; font-family: sans-serif; }
+  #info { position: absolute; top: 10px; left: 10px; color: #eee; background: rgba(0,0,0,0.6); padding: 10px; border-radius: 8px; font-size: 14px; z-index: 10; }
+  #controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; }
+  button { padding: 12px 18px; font-size: 16px; background: #222; color: #fff; border: 1px solid #555; border-radius: 8px; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<div id="info">
+  <strong>Haiti Urban Tactical 3D</strong><br>
+  Tap/Click unit to select<br>
+  Tap/Click ground to move<br>
+  Units: UDMO (tan), CIMO (green), SWAT (black)
+</div>
+<div id="controls">
+  <button id="coverBtn">Find Cover</button>
+</div>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a2a2a);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 18, 14);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(10, 20, 10);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x404040));
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(30, 20),
+  new THREE.MeshStandardMaterial({ color: 0x3a3a3a })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+function addCover(x, z, w, d) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 1.2, d),
+    new THREE.MeshStandardMaterial({ color: 0x555555 })
+  );
+  mesh.position.set(x, 0.6, z);
+  scene.add(mesh);
+}
+addCover(-6, -2, 2, 1);
+addCover(4, 1, 1.5, 1);
+addCover(-2, 4, 2.5, 1.2);
+addCover(7, -3, 1.8, 1);
+
+const units = [];
+function createUnit(x, z, type, color) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.4, 0.5), new THREE.MeshStandardMaterial({ color }));
+  body.position.y = 1.0;
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+  head.position.y = 1.9;
+  group.add(head);
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText(type, 10, 40);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture }));
+  sprite.position.y = 2.8;
+  sprite.scale.set(1.5, 0.75, 1);
+  group.add(sprite);
+  group.position.set(x, 0, z);
+  group.userData = { type, selected: false, target: null };
+  scene.add(group);
+  units.push(group);
+  return group;
+}
+
+createUnit(-8, 2, 'UDMO', 0xc2a878);
+createUnit(-7, 3, 'CIMO', 0x6b8e4e);
+createUnit(8, -2, 'SWAT', 0x222222);
+createUnit(7, -3, 'SWAT', 0x1a1a1a);
+
+let selected = null;
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+function onPointer(event) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(units, true);
+  if (intersects.length > 0) {
+    units.forEach(u => u.userData.selected = false);
+    let obj = intersects[0].object;
+    while (obj.parent && !units.includes(obj)) obj = obj.parent;
+    if (units.includes(obj)) {
+      selected = obj;
+      selected.userData.selected = true;
+    }
+    return;
+  }
+  const groundHit = raycaster.intersectObject(ground);
+  if (groundHit.length > 0 && selected) {
+    selected.userData.target = groundHit[0].point.clone();
+  }
+}
+
+renderer.domElement.addEventListener('pointerdown', onPointer);
+
+document.getElementById('coverBtn').onclick = () => {
+  if (!selected) return;
+  let best = null, bestD = Infinity;
+  scene.children.forEach(c => {
+    if (c.geometry && c.geometry.type === 'BoxGeometry' && c !== selected) {
+      const d = selected.position.distanceTo(c.position);
+      if (d < bestD && d < 12) { bestD = d; best = c.position.clone(); }
+    }
+  });
+  if (best) selected.userData.target = best;
+};
+
+function animate() {
+  requestAnimationFrame(animate);
+  units.forEach(u => {
+    if (u.userData.target) {
+      const dir = u.userData.target.clone().sub(u.position);
+      dir.y = 0;
+      if (dir.length() > 0.2) {
+        dir.normalize();
+        u.position.add(dir.multiplyScalar(0.06));
+        u.lookAt(u.position.x + dir.x, u.position.y, u.position.z + dir.z);
+      } else {
+        u.userData.target = null;
+      }
+    }
+    u.children[0].material.emissive = u.userData.selected ? new THREE.Color(0x444400) : new THREE.Color(0x000000);
+  });
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
