@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Haiti Urban Tactical - Prototype</title>
+<style>
+  body { margin: 0; background: #1a1a1a; color: #eee; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; }
+  canvas { background: #2d2d2d; border: 2px solid #555; margin: 10px; }
+  #info { padding: 10px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="info">
+  <h2>Haiti Urban Tactical Prototype</h2>
+  <p>Left-click blue unit to select | Right-click to move | Press F to find cover</p>
+  <p>Blue = Police/Army | Red = Gangs | Gray = Cover</p>
+</div>
+<canvas id="game" width="1000" height="600"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let units = [
+  {x: 150, y: 400, team: 'blue', selected: false},
+  {x: 180, y: 430, team: 'blue', selected: false},
+  {x: 900, y: 300, team: 'red', selected: false},
+  {x: 920, y: 340, team: 'red', selected: false}
+];
+let selected = null;
+let covers = [
+  {x: 200, y: 200, w: 80, h: 40},
+  {x: 500, y: 250, w: 60, h: 30},
+  {x: 800, y: 180, w: 100, h: 50},
+  {x: 350, y: 450, w: 70, h: 35},
+  {x: 650, y: 500, w: 90, h: 40}
+];
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#3a3a3a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  covers.forEach(c => {
+    ctx.fillStyle = '#666';
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+  });
+  units.forEach(u => {
+    ctx.fillStyle = u.selected ? (u.team === 'blue' ? '#00ffff' : '#ff69b4') : (u.team === 'blue' ? '#0066ff' : '#ff3333');
+    ctx.fillRect(u.x, u.y, 20, 20);
+  });
+  requestAnimationFrame(draw);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  if (e.button === 0) {
+    selected = null;
+    units.forEach(u => u.selected = false);
+    units.forEach(u => {
+      if (mx > u.x && mx < u.x + 20 && my > u.y && my < u.y + 20) {
+        u.selected = true;
+        selected = u;
+      }
+    });
+  } else if (e.button === 2 && selected) {
+    selected.x = mx - 10;
+    selected.y = my - 10;
+  }
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'f' && selected) {
+    let best = null, bestDist = Infinity;
+    covers.forEach(c => {
+      const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+      const d = Math.hypot(selected.x - cx, selected.y - cy);
+      if (d < bestDist && d < 300) {
+        bestDist = d;
+        best = {x: cx - 10, y: cy - 10};
+      }
+    });
+    if (best) {
+      selected.x = best.x;
+      selected.y = best.y;
+    }
+  }
+});
+
+draw();
+</script>
+</body>
+</html>
