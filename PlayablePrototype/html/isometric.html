@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Haiti Urban Tactical - Isometric</title>
+<style>
+body { margin:0; background:#111; color:#eee; font-family:sans-serif; touch-action:none; overflow:hidden; }
+#info { position:absolute; top:8px; left:8px; background:rgba(0,0,0,0.75); padding:8px 12px; border-radius:6px; font-size:13px; z-index:10; }
+canvas { display:block; }
+#controls { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); display:flex; gap:8px; z-index:10; }
+button { padding:12px 18px; font-size:16px; background:#333; color:#fff; border:1px solid #666; border-radius:6px; }
+</style>
+</head>
+<body>
+<div id="info">
+<strong>Haiti Urban Tactical</strong><br>
+Tap a unit, then tap the map to move it<br>
+UDMO (tan) • CIMO (olive) • SWAT (black) • Gangs (red)
+</div>
+<canvas id="c" width="900" height="600"></canvas>
+<div id="controls">
+<button id="cover">Find Cover</button>
+<button id="desel">Deselect</button>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+function iso(x, y) {
+  return { x: (x - y) * 32 + canvas.width/2, y: (x + y) * 16 + 100 };
+}
+function screenToIso(sx, sy) {
+  const ox = sx - canvas.width/2;
+  const oy = sy - 100;
+  const x = (ox / 32 + oy / 16) / 2;
+  const y = (oy / 16 - ox / 32) / 2;
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+const map = [];
+for (let y = 0; y < 12; y++) {
+  map[y] = [];
+  for (let x = 0; x < 16; x++) {
+    map[y][x] = (Math.random() > 0.88) ? 1 : 0;
+  }
+}
+
+const units = [
+  { ix: 2.0, iy: 3.0, type: 'UDMO', color: '#c2a878', selected: false, target: null },
+  { ix: 3.5, iy: 4.0, type: 'CIMO', color: '#6b8e4e', selected: false, target: null },
+  { ix: 12.0, iy: 6.0, type: 'SWAT', color: '#222222', selected: false, target: null },
+  { ix: 13.0, iy: 7.5, type: 'SWAT', color: '#111111', selected: false, target: null },
+  { ix: 10.5, iy: 8.0, type: 'GANG', color: '#cc3333', selected: false, target: null }
+];
+
+let selected = null;
+
+function drawTile(ix, iy, color, h) {
+  const p = iso(ix, iy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - h);
+  ctx.lineTo(p.x + 32, p.y + 16 - h);
+  ctx.lineTo(p.x, p.y + 32 - h);
+  ctx.lineTo(p.x - 32, p.y + 16 - h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.stroke();
+}
+
+function draw() {
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 16; x++) {
+      drawTile(x, y, map[y][x] ? '#555' : '#333', map[y][x] ? 14 : 0);
+    }
+  }
+  units.forEach(u => {
+    const p = iso(u.ix, u.iy);
+    ctx.fillStyle = u.selected ? '#ffff00' : u.color;
+    ctx.fillRect(p.x - 9, p.y - 24, 18, 22);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(p.x - 6, p.y - 34, 12, 10);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(u.type, p.x, p.y - 40);
+  });
+  requestAnimationFrame(draw);
+}
+
+function getPos(e) {
+  const r = canvas.getBoundingClientRect();
+  const sx = ((e.touches ? e.touches[0].clientX : e.clientX) - r.left) * (canvas.width / r.width);
+  const sy = ((e.touches ? e.touches[0].clientY : e.clientY) - r.top) * (canvas.height / r.height);
+  return { x: sx, y: sy };
+}
+
+function handle(sx, sy) {
+  let hit = false;
+  units.forEach(u => u.selected = false);
+  selected = null;
+  units.forEach(u => {
+    const p = iso(u.ix, u.iy);
+    if (Math.hypot(sx - p.x, sy - (p.y - 12)) < 24) {
+      u.selected = true;
+      selected = u;
+      hit = true;
+    }
+  });
+  if (!hit && selected) {
+    const t = screenToIso(sx, sy);
+    selected.target = t;
+  }
+}
+
+canvas.addEventListener('pointerdown', e => handle(getPos(e).x, getPos(e).y));
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handle(getPos(e).x, getPos(e).y); }, {passive:false});
+
+document.getElementById('cover').onclick = () => {
+  if (!selected) return;
+  let best = null, bd = 99;
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) {
+    if (map[y][x]) {
+      const d = Math.hypot(selected.ix - x, selected.iy - y);
+      if (d < bd && d < 7) { bd = d; best = {x, y}; }
+    }
+  }
+  if (best) selected.target = best;
+};
+document.getElementById('desel').onclick = () => { units.forEach(u => u.selected=false); selected=null; };
+
+setInterval(() => {
+  units.forEach(u => {
+    if (u.target) {
+      const dx = u.target.x - u.ix;
+      const dy = u.target.y - u.iy;
+      if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+        u.ix += Math.sign(dx) * 0.12;
+        u.iy += Math.sign(dy) * 0.12;
+      } else u.target = null;
+    }
+  });
+}, 40);
+
+draw();
+</script>
+</body>
+</html>
