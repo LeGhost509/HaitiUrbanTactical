@@ -2,38 +2,55 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Haiti Urban Tactical - Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Haiti Urban Tactical - Mobile</title>
 <style>
-  body { margin: 0; background: #1a1a1a; color: #eee; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; }
-  canvas { background: #2d2d2d; border: 2px solid #555; margin: 10px; }
-  #info { padding: 10px; text-align: center; }
+  body { margin: 0; background: #1a1a1a; color: #eee; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; touch-action: none; }
+  canvas { background: #2d2d2d; border: 2px solid #555; max-width: 100%; height: auto; }
+  #info { padding: 8px; text-align: center; font-size: 14px; }
+  #controls { display: flex; gap: 10px; margin: 10px; }
+  button { padding: 12px 20px; font-size: 16px; background: #333; color: #fff; border: 1px solid #666; border-radius: 8px; }
+  button:active { background: #555; }
 </style>
 </head>
 <body>
 <div id="info">
-  <h2>Haiti Urban Tactical Prototype</h2>
-  <p>Left-click blue unit to select | Right-click to move | Press F to find cover</p>
-  <p>Blue = Police/Army | Red = Gangs | Gray = Cover</p>
+  <strong>Haiti Urban Tactical</strong><br>
+  Tap unit to select • Tap map to move • Button for cover
 </div>
-<canvas id="game" width="1000" height="600"></canvas>
+<canvas id="game" width="800" height="500"></canvas>
+<div id="controls">
+  <button id="coverBtn">Find Cover</button>
+  <button id="deselectBtn">Deselect</button>
+</div>
 <script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const coverBtn = document.getElementById('coverBtn');
+const deselectBtn = document.getElementById('deselectBtn');
 
 let units = [
-  {x: 150, y: 400, team: 'blue', selected: false},
-  {x: 180, y: 430, team: 'blue', selected: false},
-  {x: 900, y: 300, team: 'red', selected: false},
-  {x: 920, y: 340, team: 'red', selected: false}
+  {x: 120, y: 320, team: 'blue', selected: false},
+  {x: 150, y: 350, team: 'blue', selected: false},
+  {x: 680, y: 220, team: 'red', selected: false},
+  {x: 710, y: 250, team: 'red', selected: false}
 ];
 let selected = null;
 let covers = [
-  {x: 200, y: 200, w: 80, h: 40},
-  {x: 500, y: 250, w: 60, h: 30},
-  {x: 800, y: 180, w: 100, h: 50},
-  {x: 350, y: 450, w: 70, h: 35},
-  {x: 650, y: 500, w: 90, h: 40}
+  {x: 160, y: 160, w: 70, h: 35},
+  {x: 400, y: 200, w: 55, h: 28},
+  {x: 620, y: 140, w: 90, h: 45},
+  {x: 280, y: 360, w: 65, h: 32},
+  {x: 520, y: 400, w: 80, h: 38}
 ];
+
+function resize() {
+  const w = Math.min(window.innerWidth - 20, 800);
+  canvas.style.width = w + 'px';
+  canvas.style.height = (w * 500 / 800) + 'px';
+}
+window.addEventListener('resize', resize);
+resize();
 
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -45,48 +62,69 @@ function draw() {
   });
   units.forEach(u => {
     ctx.fillStyle = u.selected ? (u.team === 'blue' ? '#00ffff' : '#ff69b4') : (u.team === 'blue' ? '#0066ff' : '#ff3333');
-    ctx.fillRect(u.x, u.y, 20, 20);
+    ctx.fillRect(u.x, u.y, 24, 24);
   });
   requestAnimationFrame(draw);
 }
 
-canvas.addEventListener('mousedown', (e) => {
+function getPos(e) {
   const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left;
-  const my = e.clientY - rect.top;
-  if (e.button === 0) {
-    selected = null;
-    units.forEach(u => u.selected = false);
-    units.forEach(u => {
-      if (mx > u.x && mx < u.x + 20 && my > u.y && my < u.y + 20) {
-        u.selected = true;
-        selected = u;
-      }
-    });
-  } else if (e.button === 2 && selected) {
-    selected.x = mx - 10;
-    selected.y = my - 10;
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY
+  };
+}
+
+function handleTap(pos) {
+  let hit = false;
+  units.forEach(u => u.selected = false);
+  selected = null;
+  units.forEach(u => {
+    if (pos.x > u.x && pos.x < u.x + 24 && pos.y > u.y && pos.y < u.y + 24) {
+      u.selected = true;
+      selected = u;
+      hit = true;
+    }
+  });
+  if (!hit && selected) {
+    selected.x = pos.x - 12;
+    selected.y = pos.y - 12;
+  }
+}
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  handleTap(getPos(e));
+}, {passive: false});
+
+canvas.addEventListener('mousedown', (e) => {
+  handleTap(getPos(e));
+});
+
+coverBtn.addEventListener('click', () => {
+  if (!selected) return;
+  let best = null, bestDist = Infinity;
+  covers.forEach(c => {
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    const d = Math.hypot(selected.x - cx, selected.y - cy);
+    if (d < bestDist && d < 280) {
+      bestDist = d;
+      best = {x: cx - 12, y: cy - 12};
+    }
+  });
+  if (best) {
+    selected.x = best.x;
+    selected.y = best.y;
   }
 });
 
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-
-document.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'f' && selected) {
-    let best = null, bestDist = Infinity;
-    covers.forEach(c => {
-      const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
-      const d = Math.hypot(selected.x - cx, selected.y - cy);
-      if (d < bestDist && d < 300) {
-        bestDist = d;
-        best = {x: cx - 10, y: cy - 10};
-      }
-    });
-    if (best) {
-      selected.x = best.x;
-      selected.y = best.y;
-    }
-  }
+deselectBtn.addEventListener('click', () => {
+  units.forEach(u => u.selected = false);
+  selected = null;
 });
 
 draw();
